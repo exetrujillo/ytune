@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+
+venv/
+.venv/
+*.egg-info/
+
+settings.json
+library.json
+cookies.txt
+player.log

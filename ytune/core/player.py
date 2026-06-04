@@ -8,7 +8,7 @@ import time
 from typing import Callable, Optional
 
 from ytune import ROOT_DIR
-from ytune.core.youtube import Track
+from ytune.core.youtube import Track, ytdlp_path
 
 
 class PlayerError(Exception):
@@ -31,6 +31,7 @@ class Player:
         self._stop_threads = threading.Event()
         self._last_vol_change = 0.0
         self._last_error: Optional[str] = None
+        self._loading = False
         atexit.register(self.quit)
 
     # ------------------------------------------------------------------ #
@@ -50,6 +51,7 @@ class Player:
             "--tls-verify=no",
             "--audio-buffer=0.5",
             "--ytdl-format=bestaudio/best",
+            f"--script-opts=ytdl_hook-ytdl_path={ytdlp_path()}",
         ]
         if cookies:
             cmd.append(f"--ytdl-raw-options=cookies={cookies}")
@@ -90,6 +92,7 @@ class Player:
             self._position = 0.0
             self._duration = float(track.duration)
             self._state = "playing"
+            self._loading = True
         self._send_command("loadfile", url_override or track.url)
 
     def pause_resume(self) -> None:
@@ -229,14 +232,25 @@ class Player:
                     if time.time() - self._last_vol_change > 0.5:
                         self._volume = data / 100.0
 
+        elif event == "file-loaded":
+            with self._lock:
+                self._loading = False
+
         elif event == "end-file":
             reason = obj.get("reason")
+            call_on_end = False
             with self._lock:
-                self._state = "stopped"
-                self._position = 0.0
-                if reason == "error":
-                    self._last_error = "Playback error (check internet/URL)"
-            if self._on_end:
+                if self._loading and reason != "error":
+                    # Old track ended because a new one was loaded; keep playing state.
+                    pass
+                else:
+                    self._loading = False
+                    self._state = "stopped"
+                    self._position = 0.0
+                    if reason == "error":
+                        self._last_error = "Playback error (check internet/URL)"
+                    call_on_end = True
+            if call_on_end and self._on_end:
                 self._on_end()
 
     # ------------------------------------------------------------------ #

@@ -1,6 +1,8 @@
 import json
 import os
+import shutil
 import subprocess
+import sys
 from dataclasses import dataclass
 
 from ytune import ROOT_DIR
@@ -8,6 +10,21 @@ from ytune import ROOT_DIR
 
 class YouTubeSearchError(Exception):
     pass
+
+
+def ytdlp_path() -> str:
+    """Resolve the yt-dlp executable that matches the bundled yt_dlp package.
+
+    A system-wide yt-dlp on PATH is often too old to extract YouTube streams
+    (e.g. it fails with "Requested format is not available" once YouTube
+    enforces SABR streaming). The yt-dlp installed alongside this interpreter
+    (in the venv) is kept current via the project's dependencies, so prefer it
+    for both searching and playback.
+    """
+    candidate = os.path.join(os.path.dirname(sys.executable), "yt-dlp")
+    if os.path.isfile(candidate):
+        return candidate
+    return shutil.which("yt-dlp") or "yt-dlp"
 
 
 @dataclass
@@ -50,7 +67,7 @@ def _parse_entry(raw: dict) -> Track:
 
 def search(query: str, max_results: int = 20) -> list[Track]:
     cmd = [
-        "yt-dlp",
+        ytdlp_path(),
         f"ytsearch{max_results}:{query}",
         "--dump-json",
         "--flat-playlist",
